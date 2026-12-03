@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+#
+# Delete local branches that have been merged into the remote's main branch
+#
+# Does not switch branches or touch the working tree. Branches checked out in
+# any worktree (including the current one) are skipped.
+set -Eeuo pipefail
+
+# Never prompt for credentials: hook output is buffered, so a prompt would
+# appear as a silent hang. Skip quietly if the remote isn't reachable.
+if ! GIT_TERMINAL_PROMPT=0 GIT_SSH_COMMAND="${GIT_SSH_COMMAND:-ssh -o BatchMode=yes}" \
+        git fetch -q --prune 2>/dev/null; then
+    printf >&2 'git-delete-merged: fetch failed; skipping\n'
+    exit 0
+fi
+
+# Resolve the remote's default branch, e.g. "origin/main"
+remote_main="$(git symbolic-ref -q --short refs/remotes/origin/HEAD)" || {
+    printf >&2 'git-delete-merged: origin/HEAD not set; skipping\n'
+    exit 0
+}
+main_branch="${remote_main#origin/}"
+
+# Find merged branches; %(worktreepath) is empty unless the branch is checked out
+branches=()
+while IFS=$'\t' read -r branch worktree ; do
+    [[ "$branch" == "$main_branch" ]] && continue
+    [[ -n "$worktree" ]] && continue
+    branches+=("$branch")
+done < <(git for-each-ref refs/heads/ --merged "$remote_main" \
+    --format=$'%(refname:short)\t%(worktreepath)')
+
+if [[ "${#branches[@]}" == 0 ]]; then
+    printf >&2 'No merged branches to delete...\n'
+    exit
+fi
+
+# Safe to use -D: every branch was verified as merged into $remote_main above.
+# (-d would check against HEAD, which may be an unrelated feature branch.)
+git branch -D "${branches[@]}"
