@@ -54,6 +54,16 @@ for file in "${FILES[@]:-}"; do
 done
 
 # Scan all the files
-if (( ${#SHELL_FILES[@]} > 0 )); then
-    shellcheck -a -S style "${SHELL_FILES[@]}"
+if (( ${#SHELL_FILES[@]} == 0 )); then
+    exit 0
+fi
+
+rc=0
+shellcheck -a -S style "${SHELL_FILES[@]}" || rc=$?
+if (( rc != 0 )); then
+    error "shellcheck failed (exitcode $rc)"
+    warn "If these are false positives, either:"
+    warn "  - skip this check: IGNORE_SHELLCHECK=1 git commit ..."
+    warn "  - add a comment above the offending command: # shellcheck disable=SC####"
+    exit "$rc"
 fi

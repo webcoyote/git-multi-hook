@@ -18,6 +18,14 @@ if ! command -v "scripts/validate" &>/dev/null ; then
 fi
 
 get_arguments_or_staged_files ".*" "$@"
-if (( ${#FILES[@]} > 0 )); then
-    exec "scripts/validate" "${FILES[@]}"
+if (( ${#FILES[@]} == 0 )); then
+    exit 0
+fi
+
+rc=0
+"scripts/validate" "${FILES[@]}" || rc=$?
+if (( rc != 0 )); then
+    error "scripts/validate failed (exitcode $rc)"
+    warn "To skip this check: IGNORE_VALIDATE=1 git commit ..."
+    exit "$rc"
 fi

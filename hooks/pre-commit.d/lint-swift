@@ -22,11 +22,22 @@ if [[ ! -f "$REPO_DIR/.swiftlint.yml" ]]; then
 fi
 
 get_arguments_or_staged_files '\.swift$' "$@"
-if (( ${#FILES[@]} > 0 )); then
-    if [[ $VERBOSE -lt 1 ]]; then
-        ARGS=("--quiet")
-    else
-        ARGS=()
-    fi
-    exec swiftlint lint "${ARGS[@]}" "${FILES[@]}"
+if (( ${#FILES[@]} == 0 )); then
+    exit 0
+fi
+
+# ARGS is never empty: bash < 4.4 treats expanding an empty array as unbound under `set -u`
+ARGS=("lint")
+if [[ $VERBOSE -lt 1 ]]; then
+    ARGS+=("--quiet")
+fi
+
+rc=0
+swiftlint "${ARGS[@]}" "${FILES[@]}" || rc=$?
+if (( rc != 0 )); then
+    error "swiftlint failed (exitcode $rc)"
+    warn "If these are false positives, either:"
+    warn "  - skip this check: IGNORE_SWIFT_LINT=1 git commit ..."
+    warn "  - append an inline comment to the offending line: // swiftlint:disable:this <rule>"
+    exit "$rc"
 fi
