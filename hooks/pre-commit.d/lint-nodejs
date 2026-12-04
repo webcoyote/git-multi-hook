@@ -1,11 +1,9 @@
 #!/usr/bin/env bash
 # Run lint command for Node.js projects
 set -Eeuo pipefail
-trap 'echo >&2 "${BASH_SOURCE[0]}: line $LINENO: $BASH_COMMAND: exitcode $?"' ERR
+trap 'echo >&2 "❌ [${BASH_SOURCE[0]}:$LINENO]: $BASH_COMMAND: exit $?"' ERR
 # shellcheck source-path=SCRIPTDIR
 source "$(dirname "${BASH_SOURCE[0]}")/../__common"
-
-cd "$(repo_dir)"
 
 # Check if this is a Node.js project
 if [[ ! -f "package.json" ]]; then

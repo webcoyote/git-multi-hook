@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
-trap 'echo >&2 "${BASH_SOURCE[0]}: line $LINENO: $BASH_COMMAND: exitcode $?"' ERR
+trap 'echo >&2 "❌ [${BASH_SOURCE[0]}:$LINENO]: $BASH_COMMAND: exit $?"' ERR
+# Paths are not resolved through the hook symlink: __common and <hook>.d sit
+# next to it, and SCRIPT_NAME (set by __common) is its name, i.e. the hook type
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source-path=SCRIPTDIR
+source "$(dirname "${BASH_SOURCE[0]}")/__common"
 
 # Require git 2.54+ for configuration-based hook registration
 GIT_VERSION="$(git --version | sed 's/git version //')"
@@ -8,30 +13,17 @@ GIT_MAJOR="${GIT_VERSION%%.*}"
 GIT_MINOR="${GIT_VERSION#*.}"
 GIT_MINOR="${GIT_MINOR%%.*}"
 if [[ "$GIT_MAJOR" -lt 2 ]] || { [[ "$GIT_MAJOR" -eq 2 ]] && [[ "$GIT_MINOR" -lt 54 ]]; }; then
-    echo >&2 "ERROR: git 2.54+ is required for configuration-based hooks (found $GIT_VERSION)"
-    exit 1
+    abort "git 2.54+ is required for configuration-based hooks (found $GIT_VERSION)"
 fi
 
 # Avoid recursion
 [[ -z "${RECURSE_HOOK:-}" ]] || exit
 export RECURSE_HOOK=1
 
-[[ "${VERBOSE:-0}" =~ ^[0-9]+$ ]] && VERBOSE="${VERBOSE:-0}" || VERBOSE=1
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}")"
 GIT_DIR="$(git rev-parse --absolute-git-dir)"
 
-RED='\033[0;31m'
-YELLOW='\033[1;33m'
-GREEN='\033[0;32m'
-GRAY='\033[90m'
-NC='\033[0m' # No Color
-
-if [[ "$SCRIPT_NAME" =~ ^__ ]]; then
-    # Someone is trying to execute the __hook-template?!?
-    echo >&2 "ERROR: something is wrong in the template expansion"
-    exit 1
-fi
+# Someone is trying to execute the __hook-template?!?
+[[ ! "$SCRIPT_NAME" =~ ^__ ]] || abort "run this through a hook symlink, not directly"
 
 PARALLEL_JOBS="${SV_HOOK_JOBS:-$(getconf _NPROCESSORS_ONLN 2>/dev/null || true)}"
 if [[ -z "$PARALLEL_JOBS" || "$PARALLEL_JOBS" -lt 1 ]]; then
@@ -44,22 +36,73 @@ fi
 HOOK_PIDS=()
 HOOK_NAMES=()
 HOOK_OUTPUTS=()
-RESULTS_DIR=$(mktemp -d)
+RESULTS_DIR="$(mktemp -d)"
 trap 'rm -rf "$RESULTS_DIR"' EXIT
+
+# Hooks run as background jobs, which bash gives /dev/null as stdin. For hooks
+# that git feeds on stdin, save it so every hook gets its own complete copy.
+# Other hooks don't read stdin: it may be a terminal or a pipe that never closes.
+# Exhaustive per githooks(5) as of git 2.56; unknown hooks fail so they get
+# classified here rather than silently losing their input.
+case "$SCRIPT_NAME" in
+    pre-push|pre-receive|post-receive|post-rewrite|reference-transaction)
+        HOOK_STDIN="$RESULTS_DIR/stdin"
+        cat > "$HOOK_STDIN"
+        ;;
+    applypatch-msg|pre-applypatch|post-applypatch|pre-commit|pre-merge-commit|\
+    prepare-commit-msg|commit-msg|post-commit|pre-rebase|post-checkout|post-merge|\
+    update|post-update|push-to-checkout|pre-auto-gc|sendemail-validate|\
+    fsmonitor-watchman|p4-changelist|p4-prepare-changelist|p4-post-changelist|\
+    p4-pre-submit|post-index-change)
+        HOOK_STDIN=/dev/null
+        ;;
+    proc-receive)
+        abort "uses a bidirectional pkt-line protocol and cannot be multiplexed"
+        ;;
+    *)
+        abort "unknown hook; add it to the stdin case in __hook-template"
+        ;;
+esac
+
+# pre-commit:
+# - List staged files once and share the list with every hook through
+#   MULTI_HOOK_STAGED_FILES, read by get_staged_files in __common.
+# - Hooks check the working-tree copy of each file, not the staged content, so
+#   warn about staged files that also have unstaged changes (e.g. `git add -p`).
+# Lists go through files because paths may contain any byte except NUL.
+if [[ "$SCRIPT_NAME" == "pre-commit" ]]; then
+    # git never passes arguments to pre-commit; don't silently ignore them
+    (( $# == 0 )) || abort "takes no arguments; stage files and run 'git hook run pre-commit'"
+    export MULTI_HOOK_STAGED_FILES="$RESULTS_DIR/staged"
+    # --diff-filter=d: every staged change except deletions (incl. renames)
+    # --no-relative: paths from the root even if diff.relative is configured
+    git diff --staged --name-only --no-relative --no-renames --diff-filter=d -z \
+        > "$MULTI_HOOK_STAGED_FILES"
+    STAGED=()
+    while IFS= read -r -d '' path; do
+        STAGED+=("$path")
+    done < "$MULTI_HOOK_STAGED_FILES"
+    if (( ${#STAGED[@]} > 0 )); then
+        git --literal-pathspecs diff --name-only --no-relative -z -- "${STAGED[@]}" > "$RESULTS_DIR/partial"
+        while IFS= read -r -d '' path; do
+            warn "$path is partially staged; hooks check the working-tree copy, not what will be committed"
+        done < "$RESULTS_DIR/partial"
+    fi
+fi
 
 call_hook() {
     local hookName="$1"
     shift
-    local shortName="${hookName/$HOME/\~}"
+    local shortName="${hookName/#"$HOME"/\~}"
 
     # `[[ -x "$hookName" ]]` returns true on OSX when the file has ACLS with execute
     # permission, even though the file is `chmod -x`, so use `command -v` instead
     if ! command -v "$hookName" &>/dev/null ; then
-        [[ "$VERBOSE" -lt 1 ]] || echo -e >&2 "${YELLOW}$SCRIPT_NAME: skip $shortName${NC}"
+        debug "skip $shortName"
         return
     fi
 
-    [[ "$VERBOSE" -lt 2 ]] || echo -e >&2 "${GRAY}$SCRIPT_NAME: queue $shortName${NC}"
+    trace "queue $shortName"
     wait_for_slot
     local id
     id=$(printf "%04d" "${#HOOK_PIDS[@]}")
@@ -68,7 +111,7 @@ call_hook() {
         set +e
         trap - ERR
         "$hookName" "$@"
-    ) >"$output_file" 2>&1 &
+    ) <"$HOOK_STDIN" >"$output_file" 2>&1 &
     HOOK_PIDS+=("$!")
     HOOK_NAMES+=("$shortName")
     HOOK_OUTPUTS+=("$output_file")
@@ -107,12 +150,12 @@ collect_results() {
         else
             status=$?
         fi
-        [[ "$VERBOSE" -lt 1 ]] || echo -e >&2 "${GREEN}$SCRIPT_NAME: called $shortName${NC}"
+        debug "called $shortName"
         if [[ -f "$output_file" ]]; then
             cat "$output_file"
         fi
         if [[ "$status" != "0" ]]; then
-            echo -e >&2 "${RED}$SCRIPT_NAME: $shortName failed ($status)${NC}"
+            error "$shortName failed ($status)"
             if [[ "$exit_code" -eq 0 ]]; then
                 exit_code="$status"
             fi
@@ -121,24 +164,22 @@ collect_results() {
     set -e
 
     if [[ "$exit_code" -ne 0 ]]; then
-        echo -e >&2 "${RED}$SCRIPT_NAME: hook failed${NC}"
+        error "hook failed"
         exit "$exit_code"
     fi
 }
 
-GLOBAL_HOOK_DIR="$SCRIPT_DIR/$SCRIPT_NAME.d"
-if [[ -d "$GLOBAL_HOOK_DIR" ]]; then
-    while IFS= read -r -d '' globalHook; do
-        call_hook "$globalHook" "$@"
-    done < <(find "$GLOBAL_HOOK_DIR" -type f -print0 | sort -z || true)
-fi
-
-REPO_HOOK_DIR="$GIT_DIR/hooks/$SCRIPT_NAME.d"
-if [[ -d "$REPO_HOOK_DIR" ]]; then
-    while IFS= read -r -d '' repoHook; do
-        call_hook "$repoHook" "$@"
-    done < <(find "$REPO_HOOK_DIR" -type f -print0 | sort -z || true)
-fi
+# Global hooks, then per-repo hooks. Listings go to a temp file, not < <(...),
+# so a find/sort failure aborts instead of silently skipping every hook.
+HOOK_LIST="$RESULTS_DIR/hooks.list"
+for hookDir in "$SCRIPT_DIR/$SCRIPT_NAME.d" "$GIT_DIR/hooks/$SCRIPT_NAME.d"; do
+    [[ -d "$hookDir" ]] || continue
+    find "$hookDir" -type f -print0 > "$HOOK_LIST"
+    sort -z -o "$HOOK_LIST" "$HOOK_LIST"
+    while IFS= read -r -d '' hook; do
+        call_hook "$hook" "$@"
+    done < "$HOOK_LIST"
+done
 
 # This should be called by git
 #baseHook="$GIT_DIR/hooks/$SCRIPT_NAME"

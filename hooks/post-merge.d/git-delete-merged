@@ -5,6 +5,7 @@
 # Does not switch branches or touch the working tree. Branches checked out in
 # any worktree (including the current one) are skipped.
 set -Eeuo pipefail
+trap 'echo >&2 "❌ [${BASH_SOURCE[0]}:$LINENO]: $BASH_COMMAND: exit $?"' ERR
 
 # Never prompt for credentials: hook output is buffered, so a prompt would
 # appear as a silent hang. Skip quietly if the remote isn't reachable.
@@ -30,10 +31,7 @@ while IFS=$'\t' read -r branch worktree ; do
 done < <(git for-each-ref refs/heads/ --merged "$remote_main" \
     --format=$'%(refname:short)\t%(worktreepath)')
 
-if [[ "${#branches[@]}" == 0 ]]; then
-    printf >&2 'No merged branches to delete...\n'
-    exit
-fi
+(( ${#branches[@]} > 0 )) || exit 0
 
 # Safe to use -D: every branch was verified as merged into $remote_main above.
 # (-d would check against HEAD, which may be an unrelated feature branch.)

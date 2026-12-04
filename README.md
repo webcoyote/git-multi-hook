@@ -23,7 +23,7 @@ Any existing hook will also be run by git itself:
 
 Within each category, scripts are started in alphabetical order (use `01-`, `02-` prefixes for ordering).
 
-All the hooks run at the same time (up to the number of CPUs in the computer). Results are reported in launch order, one after another until a hook reports failure or all succeed.
+All the hooks run at the same time (up to the number of CPUs in the computer, or the number in $SV_HOOK_JOBS). Results are reported in launch order, one after another until a hook reports failure or all succeed.
 
 Existing hooks work with no changes.
 
@@ -120,6 +120,8 @@ This repository includes several hooks already pre-configured.
 - `lint-swift`: Runs `swiftlint` on staged `.swift` files when `.swiftlint.yml` is present (set `IGNORE_SWIFT_LINT=1` to skip).
 - `prevent-commit-secrets`: Runs `ripsecrets` against staged files (set `IGNORE_SECRETS=1` to skip).
 - `validate`: Runs `$REPO/scripts/validate` on staged files if it exists.
+
+Pre-commit hooks receive staged file paths relative to the repository root. To run them without committing, stage your files and run `git hook run pre-commit`.
 
 
 ## 🤝 Contributing

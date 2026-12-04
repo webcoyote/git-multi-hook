@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Run shellcheck on shell-scripts before commit
 set -Eeuo pipefail
-trap 'echo >&2 "${BASH_SOURCE[0]}: line $LINENO: $BASH_COMMAND: exitcode $?"' ERR
+trap 'echo >&2 "❌ [${BASH_SOURCE[0]}:$LINENO]: $BASH_COMMAND: exit $?"' ERR
 # shellcheck source-path=SCRIPTDIR
 source "$(dirname "${BASH_SOURCE[0]}")/../__common"
 
@@ -28,8 +28,11 @@ is_shell_script() {
     fi
 
     # Skip binary files
-    if ! file --mime-encoding "$file" | grep -qE 'us-ascii|utf-8|iso-8859'; then
-        trace "Skipping $file (binary file)"
+    # -b omits the filename, which could otherwise match the pattern
+    local encoding
+    encoding="$(file -b --mime-encoding -- "$file")" || abort "file failed on $file"
+    if ! [[ "$encoding" =~ ^(us-ascii|utf-8|iso-8859-[0-9]+)$ ]]; then
+        trace "Skipping $file (encoding: $encoding)"
         return 1
     fi
 
@@ -42,7 +45,7 @@ is_shell_script() {
     return 0
 }
 
-get_arguments_or_staged_files ".*" "$@"
+get_staged_files ".*"
 
 # Only shellcheck the shell scripts
 SHELL_FILES=()
@@ -59,7 +62,7 @@ if (( ${#SHELL_FILES[@]} == 0 )); then
 fi
 
 rc=0
-shellcheck -a -S style "${SHELL_FILES[@]}" || rc=$?
+shellcheck --check-sourced -S style "${SHELL_FILES[@]}" || rc=$?
 if (( rc != 0 )); then
     error "shellcheck failed (exitcode $rc)"
     warn "If these are false positives, either:"

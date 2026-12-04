@@ -2,19 +2,24 @@
 # Ensure source files end with a blank line
 # Strict mode - fail fast on errors
 set -Eeuo pipefail
-trap 'echo >&2 "${BASH_SOURCE[0]}: line $LINENO: $BASH_COMMAND: exitcode $?"' ERR
+trap 'echo >&2 "❌ [${BASH_SOURCE[0]}:$LINENO]: $BASH_COMMAND: exit $?"' ERR
 # shellcheck source-path=SCRIPTDIR
 source "$(dirname "${BASH_SOURCE[0]}")/../__common"
 
 # Define source file extensions
 SOURCE_EXTENSIONS="\.(swift|h|m|mm|c|cpp|cc|cxx|hpp|hxx|js|ts|tsx|jsx|py|rb|java|kt|rs|go|php|cs|vb|fs|scala|clj|hs|elm|dart|lua|sh|bash|zsh|fish|ps1|bat|cmd|sql|r|R|jl|ex|exs|erl|hrl|pl|pro|lisp|scm|rkt|ml|mli|f|f90|f95|f03|f08|for|ftn|pas|pp|inc|asm|s|S|nasm|yasm|gas|v|sv|svh|vhd|vhdl|tcl|tk|vim|lua|cmake|make|mk|am|in|ac|m4|tex|bib|md|rst|txt|json|xml|yaml|yml|toml|ini|cfg|conf|config|properties|gradle|sbt|pom|gemfile|rakefile|makefile|dockerfile|vagrantfile|gitignore|gitattributes|editorconfig|eslintrc|prettierrc|babelrc|tsconfig|jsconfig|package|composer|cargo|project|solution|workspace|pbxproj|xcodeproj|xcworkspace)$"
 
-get_arguments_or_staged_files "$SOURCE_EXTENSIONS" "$@"
+get_staged_files "$SOURCE_EXTENSIONS"
 for file in "${FILES[@]:-}"; do
-    # Check if file is non-empty and doesn't end with newline
-    if [[ -s "$file" ]] && [[ "$(tail -c 1 "$file")" != "" ]]; then
-        echo -e >&2 "${GREEN}$SCRIPT_NAME: Adding blank line to $file${NC}"
-        echo "" >> "$file"
-        git add "$file"
+    # Skip empty files and files that already end with a newline
+    [[ -s "$file" ]] && [[ "$(tail -c 1 "$file")" != "" ]] || continue
+
+    # `git add` would also stage unrelated unstaged hunks (e.g. after `git add -p`)
+    if ! git diff --quiet -- "$file"; then
+        warn "unable to add newline to end of $file because it has unstaged changes"
+        continue
     fi
+    echo "" >> "$file"
+    git add -- "$file"
+    echo -e >&2 "${GREEN}$SCRIPT_NAME: Added newline to end of $file${NC}"
 done

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Common utilities for git hooks
-# Source this file from pre-commit.d/* scripts:
+# Sourced by __hook-template and by hook scripts, e.g. from pre-commit.d/*:
 #   source "$(dirname "${BASH_SOURCE[0]}")/../__common"
 # shellcheck disable=SC2034 # (warning): variable appears unused
 
@@ -40,53 +40,21 @@ abort () {
     exit 1
 }
 
-# Get repository root directory
-repo_dir() {
-    git rev-parse --show-toplevel
-}
-
-# Get staged files (Added, Copied, Modified)
-# Usage: get_arguments_or_staged_files extension_pattern file_arguments
-#   extension_pattern: regex to filter by extension (e.g., "\.swift$")
-#   file_arguments: optional list of files and directories from command line
-# Returns: Array of file paths in FILES variable
-get_arguments_or_staged_files() {
+# Get staged files (everything except deletions) whose paths match a regex
+# Usage: get_staged_files extension_pattern   (e.g., "\.swift$")
+# Returns: Array of paths relative to the repository root in FILES. git runs
+# pre-commit hooks from the root (githooks(5)), so no hook needs to `cd` there.
+# Reads the list that __hook-template shares through MULTI_HOOK_STAGED_FILES,
+# so every hook sees the same files.
+get_staged_files() {
     FILES=()
-    local pattern="$1"
-    shift
-    if [[ $# -gt 0 ]]; then
-        # Use files specified in file_arguments
-        for file in "$@"; do
-            if [[ -d "$file" ]]; then
-                # Find all matching files in the directory
-                if command -v fd &>/dev/null; then
-                    while IFS= read -r -d '' found_file; do
-                        FILES+=("$(realpath "$found_file")")
-                    done < <(fd --hidden -t f "$pattern" --exclude '.git' -0 "$file")
-                else
-                    while IFS= read -r -d '' found_file; do
-                        FILES+=("$(realpath "$found_file")")
-                    done < <(find "$file" -type f -not -path '*/.git/*' -print0 | grep -zE "$pattern")
-                fi
-            else
-                # Match file to pattern
-                if [[ "$file" =~ $pattern ]]; then
-                    FILES+=("$(realpath "$file")")
-                fi
-            fi
-        done
-    else
-        # Change to repository root directory
-        # shellcheck disable=SC2310 # This function is invoked in an || condition so set -e will be disabled. Invoke separately if failures should cause the script to exit
-        pushd "$(repo_dir)" >/dev/null || abort "git repository root not found"
-        local OIFS="$IFS"
-        IFS=$'\n'
-        for file in $(git diff --staged --name-only --diff-filter=ACM); do
-            if [[ "$file" =~ $pattern ]]; then
-                FILES+=("$(realpath "$file")")
-            fi
-        done
-        IFS="$OIFS"
-        popd >/dev/null || abort "unable to restore directory"
-    fi
+    local pattern="$1" file
+    [[ -r "${MULTI_HOOK_STAGED_FILES:-}" ]] \
+        || abort "no staged file list; run hooks with 'git hook run pre-commit'"
+    while IFS= read -r -d '' file; do
+        # Not `[[ ]] && FILES+=`: a final non-match would make the loop return 1
+        if [[ "$file" =~ $pattern ]]; then
+            FILES+=("$file")
+        fi
+    done < "$MULTI_HOOK_STAGED_FILES"
 }

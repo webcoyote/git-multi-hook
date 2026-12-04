@@ -1,4 +1,4 @@
-check-sources=true
+# NOTE: "check-sourced" is CLI-only (-a/--check-sourced); it is not a valid rc key
 external-sources=true
 
 # Enable checks disabled by default

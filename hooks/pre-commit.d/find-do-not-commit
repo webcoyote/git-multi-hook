@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Prevent committing files containing "do not commit"
 set -Eeuo pipefail
-trap 'echo >&2 "${BASH_SOURCE[0]}: line $LINENO: $BASH_COMMAND: exitcode $?"' ERR
+trap 'echo >&2 "❌ [${BASH_SOURCE[0]}:$LINENO]: $BASH_COMMAND: exit $?"' ERR
 # shellcheck source-path=SCRIPTDIR
 source "$(dirname "${BASH_SOURCE[0]}")/../__common"
 
@@ -20,7 +20,7 @@ else
 fi
 
 # Loop over staged files and check for PATTERN
-get_arguments_or_staged_files ".*" "$@"
+get_staged_files ".*"
 ERROR=false
 for file in "${FILES[@]:-}"; do
     "$GREP" -qi "$PATTERN" "$file" &>/dev/null || continue

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Run "scripts/validate" in the project repository if it exists
 set -Eeuo pipefail
-trap 'echo >&2 "${BASH_SOURCE[0]}: line $LINENO: $BASH_COMMAND: exitcode $?"' ERR
+trap 'echo >&2 "❌ [${BASH_SOURCE[0]}:$LINENO]: $BASH_COMMAND: exit $?"' ERR
 # shellcheck source-path=SCRIPTDIR
 source "$(dirname "${BASH_SOURCE[0]}")/../__common"
 
@@ -10,14 +10,12 @@ if [[ -n "${IGNORE_VALIDATE:-}" ]]; then
     exit 0
 fi
 
-cd "$(repo_dir)"
-
 if ! command -v "scripts/validate" &>/dev/null ; then
     debug "scripts/validate not found; skipping validate"
     exit 0
 fi
 
-get_arguments_or_staged_files ".*" "$@"
+get_staged_files ".*"
 if (( ${#FILES[@]} == 0 )); then
     exit 0
 fi
