@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 trap 'echo >&2 "❌ [${BASH_SOURCE[0]}:$LINENO]: $BASH_COMMAND: exit $?"' ERR
-# Paths are not resolved through the hook symlink: __common and <hook>.d sit
-# next to it, and SCRIPT_NAME (set by __common) is its name, i.e. the hook type
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source-path=SCRIPTDIR
 source "$(dirname "${BASH_SOURCE[0]}")/__common"
+
+# Hook type comes from the hooks/<hook> wrapper (pre-commit, post-merge, ...)
+SCRIPT_NAME="${MULTI_HOOK_TYPE:-$SCRIPT_NAME}"
+unset MULTI_HOOK_TYPE # don't leak into <hook>.d/* scripts
 
 # Require git 2.54+ for configuration-based hook registration
 GIT_VERSION="$(git --version | sed 's/git version //')"
@@ -23,7 +25,7 @@ export RECURSE_HOOK=1
 GIT_DIR="$(git rev-parse --absolute-git-dir)"
 
 # Someone is trying to execute the __hook-template?!?
-[[ ! "$SCRIPT_NAME" =~ ^__ ]] || abort "run this through a hook symlink, not directly"
+[[ ! "$SCRIPT_NAME" =~ ^__ ]] || abort "run this through a hook wrapper (e.g. hooks/pre-commit), not directly"
 
 PARALLEL_JOBS="${SV_HOOK_JOBS:-$(getconf _NPROCESSORS_ONLN 2>/dev/null || true)}"
 if [[ -z "$PARALLEL_JOBS" || "$PARALLEL_JOBS" -lt 1 ]]; then

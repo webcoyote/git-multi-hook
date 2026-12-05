@@ -53,14 +53,28 @@ while :; do
     dir="$(dirname "$dir")"
 done
 
-# For each hook type with a .d directory, create a symlink and register in gitconfig
+# Wrapper installed as hooks/<hook>; tells __hook-template its hook type.
+# A regular file rather than a symlink so it works on Windows checkouts.
+# Must match the committed hooks/pre-commit and hooks/post-merge.
+WRAPPER="$(cat <<'EOF'
+#!/usr/bin/env bash
+# Thin wrapper; the hook type is this file's name
+MULTI_HOOK_TYPE="$(basename "${BASH_SOURCE[0]}")" \
+    exec bash "$(dirname "${BASH_SOURCE[0]}")/__hook-template" "$@"
+EOF
+)"
+
+# For each hook type with a .d directory, install the wrapper and register in gitconfig
 for hook in "${HOOKS[@]}"; do
     if [[ -d "$HOOKS_DIR/$hook.d" ]]; then
-        # Create symlink so __hook-template knows its hook type via $0
-        # (replaces stale regular-file copies or wrong symlinks left by older setups)
-        if [[ -n "${FORCE:-}" ]] || [[ "$(readlink "$HOOKS_DIR/$hook" 2>/dev/null)" != "__hook-template" ]]; then
-            ln -sf "__hook-template" "$HOOKS_DIR/$hook"
+        # Replace symlinks and stale copies left by older setups. Remove first:
+        # writing through an old symlink would overwrite __hook-template.
+        if [[ -n "${FORCE:-}" ]] || [[ -L "$HOOKS_DIR/$hook" ]] \
+            || [[ "$(cat "$HOOKS_DIR/$hook" 2>/dev/null)" != "$WRAPPER" ]]; then
+            rm -f "$HOOKS_DIR/$hook"
+            printf '%s\n' "$WRAPPER" > "$HOOKS_DIR/$hook"
         fi
+        chmod +x "$HOOKS_DIR/$hook"
 
         # Register in gitconfig
         git config --file "$GITCONFIG_FILE" "hook.multi-${hook}.event" "$hook"

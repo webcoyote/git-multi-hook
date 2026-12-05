@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# Thin wrapper; the hook type is this file's name
+MULTI_HOOK_TYPE="$(basename "${BASH_SOURCE[0]}")" \
+    exec bash "$(dirname "${BASH_SOURCE[0]}")/__hook-template" "$@"
