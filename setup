@@ -57,7 +57,8 @@ done
 for hook in "${HOOKS[@]}"; do
     if [[ -d "$HOOKS_DIR/$hook.d" ]]; then
         # Create symlink so __hook-template knows its hook type via $0
-        if [[ -n "${FORCE:-}" ]] || [[ ! -f "$HOOKS_DIR/$hook" ]]; then
+        # (replaces stale regular-file copies or wrong symlinks left by older setups)
+        if [[ -n "${FORCE:-}" ]] || [[ "$(readlink "$HOOKS_DIR/$hook" 2>/dev/null)" != "__hook-template" ]]; then
             ln -sf "__hook-template" "$HOOKS_DIR/$hook"
         fi
 
