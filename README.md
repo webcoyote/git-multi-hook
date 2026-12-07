@@ -1,4 +1,4 @@
-# 🪝🪝🪝 Git Multi-Hook
+# Git Multi-Hook
 
 - Multiple global git hooks
 - Multiple per-repo git hooks
@@ -10,16 +10,16 @@ Configure Git hooks once, use them everywhere. No more copy-pasting hooks betwee
 
 NOTE: This repo requires git version 2.54 (or later). If you're using an older version of git then checkout the older version of this repository using: `git checkout pre-git-2-54`.
 
-## 🎯 How It Works
+## How It Works
 
 When you trigger any Git hook (like `pre-commit`), Git Multi-Hook runs all of the following hooks at the same time, in parallel:
 
-1. **Global hooks** → all scripts in `./hooks/pre-commit.d/*`
-2. **Repo hooks** → all scripts in `$YOUR_REPO/.git/hooks/pre-commit.d/*`
+1. **Global hooks**: all scripts in `./hooks/pre-commit.d/*`
+2. **Repo hooks**: all scripts in `$YOUR_REPO/.git/hooks/pre-commit.d/*`
 
 Any existing hook will also be run by git itself:
 
-3. **Default hook** → `$YOUR_REPO/.git/hooks/pre-commit`
+3. **Default hook**: `$YOUR_REPO/.git/hooks/pre-commit`
 
 Within each category, scripts are started in alphabetical order (use `01-`, `02-` prefixes for ordering).
 
@@ -28,7 +28,7 @@ All the hooks run at the same time (up to the number of CPUs in the computer, or
 Existing hooks work with no changes.
 
 
-## 🚀 Installation
+## Installation
 
 Run the setup script and you're good to go:
 
@@ -36,7 +36,7 @@ Run the setup script and you're good to go:
 ./setup
 ```
 
-## ✨ Adding Your Own Hooks
+## Adding Your Own Hooks
 
 Want to add a new global hook? Easy peasy:
 
@@ -57,37 +57,37 @@ chmod +x hooks/pre-commit.d/your-awesome-script.sh
 Add repo-specific git hooks similarly by copying to `$YOUR-REPO/.git/hooks/pre-commit.d/` instead.
 
 
-## 📚 Supported Hooks
+## Supported Hooks
 
 ALL standard Git hooks supported:
 
-### 💻 Client-Side Hooks
-- **`pre-commit`** → Last chance to check before committing
-- **`prepare-commit-msg`** → Auto-generate or modify commit messages
-- **`commit-msg`** → Validate commit message format (hello, conventional commits!)
-- **`post-commit`** → Celebrate after a successful commit 🎉
-- **`pre-rebase`** → Safety checks before rewriting history
-- **`post-checkout`** → Run after switching branches
-- **`post-merge`** → Clean up or notify after merges
-- **`pre-push`** → Final checks before code leaves your machine
-- **`post-rewrite`** → Triggered by `git commit --amend` and rebases
-- **`pre-merge-commit`** → Validate before creating a merge commit
+### Client-Side Hooks
+- **`pre-commit`**: Last chance to check before committing
+- **`prepare-commit-msg`**: Auto-generate or modify commit messages
+- **`commit-msg`**: Validate commit message format (hello, conventional commits!)
+- **`post-commit`**: Celebrate after a successful commit
+- **`pre-rebase`**: Safety checks before rewriting history
+- **`post-checkout`**: Run after switching branches
+- **`post-merge`**: Clean up or notify after merges
+- **`pre-push`**: Final checks before code leaves your machine
+- **`post-rewrite`**: Triggered by `git commit --amend` and rebases
+- **`pre-merge-commit`**: Validate before creating a merge commit
 
-### 📧 Email Patch Hooks
-- **`applypatch-msg`** → Edit commit messages from patches
-- **`pre-applypatch`** → Validate patches before applying
-- **`post-applypatch`** → Run after successfully applying patches
-- **`sendemail-validate`** → Check patches before emailing
+### Email Patch Hooks
+- **`applypatch-msg`**: Edit commit messages from patches
+- **`pre-applypatch`**: Validate patches before applying
+- **`post-applypatch`**: Run after successfully applying patches
+- **`sendemail-validate`**: Check patches before emailing
 
-### 🖥️ Server-Side Hooks
-- **`pre-receive`** → Gatekeeper for incoming pushes
-- **`update`** → Validate each ref being updated
-- **`post-receive`** → Trigger CI/CD or notifications
-- **`post-update`** → Run after all refs are updated
-- **`push-to-checkout`** → Handle non-bare repository pushes
+### Server-Side Hooks
+- **`pre-receive`**: Gatekeeper for incoming pushes
+- **`update`**: Validate each ref being updated
+- **`post-receive`**: Trigger CI/CD or notifications
+- **`post-update`**: Run after all refs are updated
+- **`push-to-checkout`**: Handle non-bare repository pushes
 
 
-## 🔍 Debugging
+## Debugging
 
 Something not working? Turn on verbose mode to see what's happening:
 
@@ -98,15 +98,15 @@ VERBOSE=2 git commit -m "debugging time!"
 Shows you which hooks are running in what order.
 
 
-## 🚫 Disabling Hooks
+## Disabling Hooks
 
-### 🤔 Skip hooks for one command ("I know what I'm doing" mode)
+### Skip hooks for one command ("I know what I'm doing" mode)
 ```bash
 git --no-verify commit -m "living dangerously"
 ```
 
 
-## 🎁 Bonus: Batteries (Hooks) Included!
+## Bonus: Batteries (Hooks) Included!
 
 This repository includes several hooks already pre-configured.
 
@@ -124,12 +124,12 @@ This repository includes several hooks already pre-configured.
 Pre-commit hooks receive staged file paths relative to the repository root. To run them without committing, stage your files and run `git hook run pre-commit`.
 
 
-## 🤝 Contributing
+## Contributing
 
 Found a bug? Have an awesome hook to share? PRs are welcome!
 
 
-# 🪪 License
+# License
 
 Apache License, Version 2.0
 
@@ -138,6 +138,6 @@ git-multi-hook Copyright © 2026 Patrick Wyatt
 See [LICENSE.md](LICENSE.md) for details.
 
 
-# 😻 Thanks to
+# Thanks to
 
 Thanks to [Simon Epskamp](https://stackoverflow.com/users/146738/simon-epskamp). This repo is based on his [stackoverflow post](https://stackoverflow.com/a/61341619).
