@@ -112,7 +112,7 @@ call_hook() {
     (
         set +e
         trap - ERR
-        "$hookName" "$@"
+        VERBOSE="$VERBOSE" "$hookName" "$@"
     ) <"$HOOK_STDIN" >"$output_file" 2>&1 &
     HOOK_PIDS+=("$!")
     HOOK_NAMES+=("$shortName")

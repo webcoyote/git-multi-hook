@@ -27,7 +27,7 @@ fi
 
 # ARGS is never empty: bash < 4.4 treats expanding an empty array as unbound under `set -u`
 ARGS=("lint")
-if [[ $VERBOSE -lt 1 ]]; then
+if [[ $VERBOSE -le 1 ]]; then
     ARGS+=("--quiet")
 fi
 
