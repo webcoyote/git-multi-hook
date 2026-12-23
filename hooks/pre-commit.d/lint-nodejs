@@ -17,6 +17,11 @@ if ! grep -q '"lint"' package.json; then
     exit 0
 fi
 
+if [[ -n "${IGNORE_LINT_NODEJS:-}" ]]; then
+    warn "IGNORE_LINT_NODEJS enabled; skipping checks"
+    exit 0
+fi
+
 # Determine which package manager to use
 if [[ -f "pnpm-lock.yaml" ]]; then
     PKG_MANAGER="pnpm"
