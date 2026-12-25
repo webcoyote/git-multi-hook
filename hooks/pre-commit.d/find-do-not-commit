@@ -23,6 +23,9 @@ fi
 get_staged_files ".*"
 ERROR=false
 for file in "${FILES[@]:-}"; do
+    # Only regular files: a staged submodule is a directory, and searching it
+    # recursively finds this hook's own PATTERN
+    [[ -f "$file" ]] || continue
     "$GREP" -qi "$PATTERN" "$file" &>/dev/null || continue
     "$LOGGER" "$PATTERN found in $file"
     ERROR=true
