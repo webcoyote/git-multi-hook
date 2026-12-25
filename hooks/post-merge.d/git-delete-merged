@@ -21,15 +21,20 @@ remote_main="$(git symbolic-ref -q --short refs/remotes/origin/HEAD)" || {
     exit 0
 }
 main_branch="${remote_main#origin/}"
+main_sha="$(git rev-parse "$remote_main")"
 
 # Find merged branches; %(worktreepath) is empty unless the branch is checked out
 branches=()
-while IFS=$'\t' read -r branch worktree ; do
+while IFS=$'\t' read -r branch sha worktree ; do
     [[ "$branch" == "$main_branch" ]] && continue
     [[ -n "$worktree" ]] && continue
+    # A branch at main's exact tip has no commits of its own: most likely it
+    # was just created (by another agent, or before `git worktree add`), not
+    # merged. Keep it; it is deleted once main moves past it.
+    [[ "$sha" == "$main_sha" ]] && continue
     branches+=("$branch")
 done < <(git for-each-ref refs/heads/ --merged "$remote_main" \
-    --format=$'%(refname:short)\t%(worktreepath)')
+    --format=$'%(refname:short)\t%(objectname)\t%(worktreepath)')
 
 (( ${#branches[@]} > 0 )) || exit 0
 
